@@ -1,0 +1,52 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    :root{font-family:system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial}
+    html,body,#app{height:100%;margin:0;background:#f5f7fa;color:#111}
+    #app{display:flex;align-items:stretch;justify-content:center}
+    svg{width:100%;height:100vh;display:block}
+    .state{stroke:#fff;stroke-width:.6px;cursor:pointer}
+    .merged{stroke:#333;stroke-width:1.2px;cursor:pointer}
+    .toggle-btn{
+      position:fixed;left:10px;bottom:12px;background:#fff;border:1px solid #e3e6ea;padding:8px 10px;border-radius:8px;box-shadow:0 6px 14px rgba(16,24,40,.06);font-size:13px;cursor:pointer
+    }
+    .tooltip{
+      position:fixed;
+      pointer-events:none;
+      background:rgba(0,0,0,.8);
+      color:#fff;padding:6px 8px;border-radius:6px;font-size:13px;
+      transform:translate(-50%,-120%);white-space:nowrap;z-index:10
+    }
+    .legend{position:fixed;right:10px;bottom:10px;background:#fff;padding:8px;border-radius:8px;box-shadow:0 4px 12px rgba(0,0,0,.08);font-size:12px}
+    .legend .sw{display:inline-block;width:18px;height:12px;margin-right:6px;vertical-align:middle}
+    @media (max-width:520px){
+      .legend{right:8px;bottom:8px;font-size:11px;padding:6px}
+      .tooltip{font-size:12px}
+      .toggle-btn{left:8px;bottom:8px;padding:6px 8px;font-size:12px}
+    }
+  </style>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "d3": "https://esm.sh/d3@7",
+      "topojson-client": "https://esm.sh/topojson-client@3"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="app">
+    <svg id="map" viewBox="0 0 975 610" preserveAspectRatio="xMidYMid meet"></svg>
+    <div id="tooltip" class="tooltip" style="display:none"></div>
+    <div class="legend" id="legend"></div>
+    <button id="toggleCombine" class="toggle-btn" aria-pressed="false">Combine into 2 groups</button>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+<script defer src="https://static.cloudflareinsights.com/beacon.min.js/v8c78df7c7c0f484497ecbca7046644da1771523124516" integrity="sha512-8DS7rgIrAmghBFwoOTujcf6D9rXvH8xm8JQ1Ja01h9QX8EzXldiszufYa4IFfKdLUKTTrnSFXLDkUEOTrZQ8Qg==" data-cf-beacon='{"version":"2024.11.0","token":"4c6229722a6346bc8eb5cb0e5eae5d41","server_timing":{"name":{"cfCacheStatus":true,"cfEdge":true,"cfExtPri":true,"cfL4":true,"cfOrigin":true,"cfSpeedBrain":true},"location_startswith":null}}' crossorigin="anonymous"></script>
+</body>
+</html>
