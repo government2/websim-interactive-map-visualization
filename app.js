@@ -113,10 +113,12 @@ async function draw() {
       const geoms = ids.map(id => geomById.get(id)).filter(Boolean);
       if (geoms.length === 2) {
         const merged = topoMerge(topo, geoms);
-        mergedOverlay.selectAll("path")
+
+        // Create a filled merged shape
+        mergedOverlay.selectAll("path.merged-fill")
           .data([merged])
           .join("path")
-          .attr("class", "merged")
+          .attr("class", "merged merged-fill")
           .attr("d", path)
           .attr("fill", () => {
             const avg = ids.reduce((s,id)=> s + (stateValues[id] ? stateValues[id].value : 0),0) / ids.length;
@@ -128,16 +130,30 @@ async function draw() {
             const avg = Math.round(ids.reduce((s,id)=> s + (stateValues[id] ? stateValues[id].value : 0),0) / ids.length);
             tooltip.style("display", "block").html(`<strong>Merged</strong><div style="opacity:.9">Avg: ${avg}</div><div style="opacity:.8;font-size:12px">${names}</div>`);
             moveTooltip(event);
-            d3.select(event.currentTarget).raise().attr("stroke-width",2);
+            // raise both fill and border for visual prominence
+            mergedOverlay.selectAll(".merged-fill, .merged-border").raise().attr("stroke-width",2);
           })
           .on("pointerleave", (event) => {
             tooltip.style("display","none");
-            d3.select(event.currentTarget).attr("stroke-width",1.2);
+            mergedOverlay.selectAll(".merged-fill, .merged-border").attr("stroke-width",1.2);
           })
           .on("click", (event, d) => {
             const names = ids.map(id => stateValues[id] ? stateValues[id].name : id).join(", ");
             alert(`Merged states:\n${names}`);
           });
+
+        // Add a crisp outer border for the merged shape (no fill)
+        mergedOverlay.selectAll("path.merged-border")
+          .data([merged])
+          .join("path")
+          .attr("class", "merged merged-border")
+          .attr("d", path)
+          .attr("fill", "none")
+          .attr("stroke", "#222")
+          .attr("stroke-linejoin", "round")
+          .attr("stroke-linecap", "round")
+          .attr("stroke-width", 2)
+          .attr("pointer-events", "none");
 
         // visually hide the two individual states' fills to emphasize merged shape
         stateGroup.selectAll("path").filter(function() {
