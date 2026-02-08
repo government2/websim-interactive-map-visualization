@@ -7,10 +7,19 @@ const tooltip = d3.select("#tooltip");
 const legendEl = d3.select("#legend");
 const width = 975, height = 610;
 
+let topoGlobal = null;
+let geomByIdGlobal = null;
+
 async function draw() {
   // load topology for US states
   const topo = await fetch("https://cdn.jsdelivr.net/npm/us-atlas@3/states-10m.json").then(r=>r.json());
+  topoGlobal = topo;
   const states = feature(topo, topo.objects.states);
+
+  // map id -> geometry for later merging
+  const geometries = topo.objects.states.geometries;
+  const geomById = new Map(geometries.map(g => [g.id.toString().padStart(2,"0"), g]));
+  geomByIdGlobal = geomById;
 
   // derive data range
   const values = Object.values(stateValues).map(d=>d.value);
@@ -24,8 +33,14 @@ async function draw() {
 
   svg.selectAll("*").remove();
 
-  // individual state paths
+  // group containers
+  const mergedOverlay = svg.append("g").attr("id","dynamic-merged-overlay");
   const stateGroup = svg.append("g").attr("id","states-group");
+
+  // track shift selection
+  const selected = new Set();
+
+  // individual state paths
   stateGroup.selectAll("path")
     .data(states.features)
     .join("path")
@@ -36,6 +51,7 @@ async function draw() {
       const v = stateValues[id] && stateValues[id].value;
       return v != null ? color(v) : "#eee";
     })
+    .attr("data-id", d => d.id.toString().padStart(2,"0"))
     .on("pointerenter pointermove", (event, d) => {
       const id = d.id.toString().padStart(2,"0");
       const info = stateValues[id];
@@ -54,59 +70,94 @@ async function draw() {
       const id = d.id.toString().padStart(2,"0");
       const info = stateValues[id];
       const name = info ? info.name : "Unknown";
+
+      // If Shift is held, treat as selection for merging
+      if (event.shiftKey) {
+        toggleSelectState(id);
+        event.stopPropagation();
+        return;
+      }
+
+      // normal click behaviour
       alert(`${name}\nValue: ${info ? info.value : "No data"}`);
     });
 
-  // prepare combined groups (two groups split by median)
-  const allValues = Object.values(stateValues).map(d=>d.value).filter(v=>v!=null);
-  const median = d3.median(allValues);
-  const geometries = topo.objects.states.geometries;
-  // map id -> geometry
-  const geomById = new Map(geometries.map(g => [g.id.toString().padStart(2,"0"), g]));
-  const groupA = [], groupB = [];
-  for(const key of Object.keys(stateValues)){
-    const g = geomById.get(key);
-    if(!g) continue;
-    const val = stateValues[key].value;
-    if(val >= median) groupA.push(g); else groupB.push(g);
+  // helper: toggle selection and when two selected, build merged overlay
+  function toggleSelectState(id) {
+    const el = stateGroup.selectAll("path").filter(function() { return this.getAttribute("data-id") === id; });
+    if (selected.has(id)) {
+      selected.delete(id);
+      el.classed("selected", false).attr("stroke", "#fff");
+    } else {
+      if (selected.size >= 2) {
+        // if already two, clear and start new selection
+        clearSelections();
+      }
+      selected.add(id);
+      el.classed("selected", true).attr("stroke", "#000");
+    }
+    updateMergedOverlay();
   }
-  const mergedGroup = [];
-  if(groupA.length) mergedGroup.push(topoMerge(topo, groupA));
-  if(groupB.length) mergedGroup.push(topoMerge(topo, groupB));
 
-  // draw merged shapes (initially hidden)
-  const mergedGroupEl = svg.append("g").attr("id","merged-group").style("display","none");
-  mergedGroupEl.selectAll("path")
-    .data(mergedGroup)
-    .join("path")
-    .attr("class","merged")
-    .attr("d", path)
-    .attr("fill", (d,i)=> {
-      // assign color by average of group
-      const ids = (i===0 ? groupA : groupB).map(g=>g.id.toString().padStart(2,"0"));
-      const avg = ids.reduce((s,id)=> s + (stateValues[id] ? stateValues[id].value : 0),0) / ids.length;
-      return color(avg);
-    })
-    .on("pointerenter pointermove", (event, d) => {
-      // aggregate info for tooltip
-      const idx = mergedGroup.indexOf(d);
-      const ids = (idx===0 ? groupA : groupB).map(g=>g.id.toString().padStart(2,"0"));
-      const names = ids.map(id => stateValues[id] ? stateValues[id].name : id).join(", ");
-      const avg = Math.round(ids.reduce((s,id)=> s + (stateValues[id] ? stateValues[id].value : 0),0) / ids.length);
-      tooltip.style("display", "block").html(`<strong>Group ${idx+1}</strong><div style="opacity:.9">Avg: ${avg}</div><div style="opacity:.8;font-size:12px">${names}</div>`);
-      moveTooltip(event);
-      d3.select(event.currentTarget).raise().attr("stroke-width",2);
-    })
-    .on("pointerleave", (event) => {
-      tooltip.style("display","none");
-      d3.select(event.currentTarget).attr("stroke-width",1.2);
-    })
-    .on("click", (event, d) => {
-      const idx = mergedGroup.indexOf(d);
-      const ids = (idx===0 ? groupA : groupB).map(g=>g.id.toString().padStart(2,"0"));
-      const names = ids.map(id => stateValues[id] ? stateValues[id].name : id).join(", ");
-      alert(`Group ${idx+1}\nStates: ${names}`);
-    });
+  function clearSelections() {
+    selected.clear();
+    stateGroup.selectAll("path").classed("selected", false).attr("stroke", "#fff");
+    mergedOverlay.selectAll("*").remove();
+  }
+
+  function updateMergedOverlay() {
+    mergedOverlay.selectAll("*").remove();
+    if (selected.size === 2) {
+      // get the two geometries and merge
+      const ids = Array.from(selected);
+      const geoms = ids.map(id => geomById.get(id)).filter(Boolean);
+      if (geoms.length === 2) {
+        const merged = topoMerge(topo, geoms);
+        mergedOverlay.selectAll("path")
+          .data([merged])
+          .join("path")
+          .attr("class", "merged")
+          .attr("d", path)
+          .attr("fill", () => {
+            const avg = ids.reduce((s,id)=> s + (stateValues[id] ? stateValues[id].value : 0),0) / ids.length;
+            return color(avg);
+          })
+          .attr("pointer-events", "auto")
+          .on("pointerenter pointermove", (event, d) => {
+            const names = ids.map(id => stateValues[id] ? stateValues[id].name : id).join(", ");
+            const avg = Math.round(ids.reduce((s,id)=> s + (stateValues[id] ? stateValues[id].value : 0),0) / ids.length);
+            tooltip.style("display", "block").html(`<strong>Merged</strong><div style="opacity:.9">Avg: ${avg}</div><div style="opacity:.8;font-size:12px">${names}</div>`);
+            moveTooltip(event);
+            d3.select(event.currentTarget).raise().attr("stroke-width",2);
+          })
+          .on("pointerleave", (event) => {
+            tooltip.style("display","none");
+            d3.select(event.currentTarget).attr("stroke-width",1.2);
+          })
+          .on("click", (event, d) => {
+            const names = ids.map(id => stateValues[id] ? stateValues[id].name : id).join(", ");
+            alert(`Merged states:\n${names}`);
+          });
+
+        // visually hide the two individual states' fills to emphasize merged shape
+        stateGroup.selectAll("path").filter(function() {
+          return ids.includes(this.getAttribute("data-id"));
+        }).attr("fill", "#f0f0f0").attr("opacity", 0.6);
+      }
+    } else {
+      // restore fills when not merged
+      stateGroup.selectAll("path").attr("opacity", 1).attr("fill", d => {
+        const id = d.id.toString().padStart(2,"0");
+        const v = stateValues[id] && stateValues[id].value;
+        return v != null ? color(v) : "#eee";
+      }).attr("stroke", "#fff");
+    }
+  }
+
+  // listen for Escape to clear selections
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") clearSelections();
+  });
 
   // draw state borders for crispness
   svg.append("path")
